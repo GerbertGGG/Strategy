@@ -12,8 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Generated Prisma client – not hand-written source.
-    "src/generated/**",
+    // Generierte/gebündelte Build-Artefakte – kein handgeschriebener Code.
+    ".open-next/**",
+    ".wrangler/**",
+    "cloudflare-env.d.ts",
   ]),
 ]);
 

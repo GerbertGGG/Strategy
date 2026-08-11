@@ -1,18 +1,21 @@
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/db";
 
 // Zentrale Lese-Queries für die Seiten. Bewusst simpel gehalten (kein
 // Repository-Overhead) – Next.js Server Components dürfen direkt lesen.
+// Jede Funktion holt sich ihre eigene DB-Instanz (D1-Bindung), siehe
+// src/db/index.ts.
 
-export function getGoalsWithBattles() {
-  return prisma.goal.findMany({
-    orderBy: { order: "asc" },
-    include: {
+export async function getGoalsWithBattles() {
+  const db = await getDb();
+  return db.query.goals.findMany({
+    orderBy: (goals, { asc }) => [asc(goals.order)],
+    with: {
       battles: {
-        where: { archived: false },
-        orderBy: { order: "asc" },
-        include: {
-          keyResults: { orderBy: { order: "asc" } },
-          checkIns: { orderBy: { period: "desc" }, take: 3 },
+        where: (battles, { eq }) => eq(battles.archived, false),
+        orderBy: (battles, { asc }) => [asc(battles.order)],
+        with: {
+          keyResults: { orderBy: (kr, { asc }) => [asc(kr.order)] },
+          checkIns: { orderBy: (ci, { desc }) => [desc(ci.period)], limit: 3 },
           milestones: true,
         },
       },
@@ -20,94 +23,107 @@ export function getGoalsWithBattles() {
   });
 }
 
-export function getGoalById(id: string) {
-  return prisma.goal.findUnique({
-    where: { id },
-    include: {
+export async function getGoalById(id: string) {
+  const db = await getDb();
+  return db.query.goals.findFirst({
+    where: (goals, { eq }) => eq(goals.id, id),
+    with: {
       battles: {
-        where: { archived: false },
-        orderBy: { order: "asc" },
-        include: {
-          keyResults: { orderBy: { order: "asc" } },
-          checkIns: { orderBy: { period: "desc" } },
-          milestones: { orderBy: { dueDate: "asc" } },
+        where: (battles, { eq }) => eq(battles.archived, false),
+        orderBy: (battles, { asc }) => [asc(battles.order)],
+        with: {
+          keyResults: { orderBy: (kr, { asc }) => [asc(kr.order)] },
+          checkIns: { orderBy: (ci, { desc }) => [desc(ci.period)] },
+          milestones: { orderBy: (m, { asc }) => [asc(m.dueDate)] },
         },
       },
     },
   });
 }
 
-export function getAllGoalsSlim() {
-  return prisma.goal.findMany({ orderBy: { order: "asc" } });
+export async function getAllGoalsSlim() {
+  const db = await getDb();
+  return db.query.goals.findMany({ orderBy: (goals, { asc }) => [asc(goals.order)] });
 }
 
-export function getBattlesWithDetail() {
-  return prisma.battle.findMany({
-    where: { archived: false },
-    orderBy: { order: "asc" },
-    include: {
+export async function getBattlesWithDetail() {
+  const db = await getDb();
+  return db.query.battles.findMany({
+    where: (battles, { eq }) => eq(battles.archived, false),
+    orderBy: (battles, { asc }) => [asc(battles.order)],
+    with: {
       goal: true,
-      keyResults: { orderBy: { order: "asc" } },
-      checkIns: { orderBy: { period: "desc" } },
-      milestones: { orderBy: { dueDate: "asc" } },
+      keyResults: { orderBy: (kr, { asc }) => [asc(kr.order)] },
+      checkIns: { orderBy: (ci, { desc }) => [desc(ci.period)] },
+      milestones: { orderBy: (m, { asc }) => [asc(m.dueDate)] },
     },
   });
 }
 
-export function getBattleById(id: string) {
-  return prisma.battle.findUnique({
-    where: { id },
-    include: {
+export async function getBattleById(id: string) {
+  const db = await getDb();
+  return db.query.battles.findFirst({
+    where: (battles, { eq }) => eq(battles.id, id),
+    with: {
       goal: true,
-      keyResults: { orderBy: { order: "asc" } },
+      keyResults: { orderBy: (kr, { asc }) => [asc(kr.order)] },
       checkIns: {
-        orderBy: { period: "desc" },
-        include: { keyResultValues: { include: { keyResult: true } } },
+        orderBy: (ci, { desc }) => [desc(ci.period)],
+        with: { keyResultValues: { with: { keyResult: true } } },
       },
-      milestones: { orderBy: { dueDate: "asc" } },
+      milestones: { orderBy: (m, { asc }) => [asc(m.dueDate)] },
     },
   });
 }
 
-export function getKpis() {
-  return prisma.kpi.findMany({
-    orderBy: [{ isHeadline: "desc" }, { name: "asc" }],
-    include: { values: { orderBy: { period: "asc" } } },
+export async function getKpis() {
+  const db = await getDb();
+  return db.query.kpis.findMany({
+    orderBy: (kpis, { asc, desc }) => [desc(kpis.isHeadline), asc(kpis.name)],
+    with: { values: { orderBy: (v, { asc }) => [asc(v.period)] } },
   });
 }
 
-export function getHeadlineKpis() {
-  return prisma.kpi.findMany({
-    where: { isHeadline: true },
-    orderBy: { name: "asc" },
-    include: { values: { orderBy: { period: "asc" }, take: 24 } },
+export async function getHeadlineKpis() {
+  const db = await getDb();
+  return db.query.kpis.findMany({
+    where: (kpis, { eq }) => eq(kpis.isHeadline, true),
+    orderBy: (kpis, { asc }) => [asc(kpis.name)],
+    with: { values: { orderBy: (v, { asc }) => [asc(v.period)], limit: 24 } },
   });
 }
 
-export function getKpiById(id: string) {
-  return prisma.kpi.findUnique({
-    where: { id },
-    include: { values: { orderBy: { period: "asc" } } },
+export async function getKpiById(id: string) {
+  const db = await getDb();
+  return db.query.kpis.findFirst({
+    where: (kpis, { eq }) => eq(kpis.id, id),
+    with: { values: { orderBy: (v, { asc }) => [asc(v.period)] } },
   });
 }
 
-export function getAllMilestones() {
-  return prisma.milestone.findMany({
-    orderBy: { dueDate: "asc" },
-    include: { battle: { include: { goal: true } } },
+export async function getAllMilestones() {
+  const db = await getDb();
+  return db.query.milestones.findMany({
+    orderBy: (m, { asc }) => [asc(m.dueDate)],
+    with: { battle: { with: { goal: true } } },
   });
 }
 
-export function getFinancialUploads() {
-  return prisma.financialUpload.findMany({
-    orderBy: { createdAt: "desc" },
-    include: { _count: { select: { lines: true } } },
+export async function getFinancialUploads() {
+  const db = await getDb();
+  const uploads = await db.query.financialUploads.findMany({
+    orderBy: (u, { desc }) => [desc(u.createdAt)],
+    with: { lines: { columns: { id: true } } },
   });
+  return uploads.map(({ lines, ...upload }) => ({ ...upload, _count: { lines: lines.length } }));
 }
 
-export function getFinancialUploadById(id: string) {
-  return prisma.financialUpload.findUnique({
-    where: { id },
-    include: { lines: { orderBy: [{ kpiName: "asc" }, { period: "asc" }] } },
+export async function getFinancialUploadById(id: string) {
+  const db = await getDb();
+  return db.query.financialUploads.findFirst({
+    where: (u, { eq }) => eq(u.id, id),
+    with: {
+      lines: { orderBy: (l, { asc }) => [asc(l.kpiName), asc(l.period)] },
+    },
   });
 }

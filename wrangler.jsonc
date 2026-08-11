@@ -1,0 +1,45 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"main": ".open-next/worker.js",
+	// WICHTIG: Muss exakt dem Worker-Namen entsprechen, den Cloudflare beim
+	// ersten Git-Deploy automatisch angelegt hat (im Cloudflare-Dashboard unter
+	// Workers & Pages zu sehen). Sonst legt der nächste Deploy einen ZWEITEN,
+	// neuen Worker an statt den bestehenden zu aktualisieren.
+	"name": "strategy",
+	"compatibility_date": "2026-08-11",
+	"compatibility_flags": [
+		"nodejs_compat",
+		"global_fetch_strictly_public"
+	],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		{
+			// Self-reference service binding, the service name must match the worker name
+			// see https://opennext.js.org/cloudflare/caching
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "strategy"
+		}
+	],
+	"images": {
+		// Enable image optimization
+		// see https://opennext.js.org/cloudflare/howtos/image
+		"binding": "IMAGES"
+	},
+	"d1_databases": [
+		{
+			// Name, unter der die DB im Code als `env.DB` erreichbar ist (siehe src/lib/prisma.ts).
+			"binding": "DB",
+			// Frei wählbarer Anzeigename in Cloudflare, z.B. beim Anlegen mit
+			// `npx wrangler d1 create strategy-db` vergeben.
+			"database_name": "strategy-db",
+			// TODO: durch die echte database_id ersetzen (Ausgabe von `wrangler d1 create`,
+			// oder im Cloudflare-Dashboard unter Workers & Pages -> D1 -> strategy-db).
+			// Ohne eine echte ID schlägt der Build/Deploy fehl.
+			"database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+			"migrations_dir": "migrations"
+		}
+	]
+}

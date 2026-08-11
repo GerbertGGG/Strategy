@@ -1,15 +1,15 @@
 # Strategieumsetzung – Strategy-to-Execution Tool
 
-Ein schlankes, selbst gehostetes Tool, um die Umsetzung der Unternehmensstrategie
-transparent zu machen: **3 Jahresziele**, die "Change the Business"-**Must-Win
-Battles** (geführt als OKRs mit monatlichem Check-in), **Meilensteine**, **KPIs**
-und **Finanzdaten aus SAP** (per CSV-Upload, keine Echtzeit-Schnittstelle) laufen
+Ein schlankes Tool, um die Umsetzung der Unternehmensstrategie transparent zu
+machen: **3 Jahresziele**, die "Change the Business"-**Must-Win Battles**
+(geführt als OKRs mit monatlichem Check-in), **Meilensteine**, **KPIs** und
+**Finanzdaten aus SAP** (per CSV-Upload, keine Echtzeit-Schnittstelle) laufen
 in einem Dashboard zusammen.
 
 Inspiriert von den Kernideen aus der ProgressMaker®-Broschüre (Fortschritts-
 transparenz, Ampel-Status, KPI-Management, Roadmapping), aber bewusst auf das
-reduziert, was für den Start gebraucht wird – ohne Login, mit SQLite als
-Datenbank, in wenigen Minuten lokal oder auf einem internen Server lauffähig.
+reduziert, was für den Start gebraucht wird – ohne Login, deployt auf
+Cloudflare Workers mit einer D1-Datenbank.
 
 ## Was das Tool abdeckt
 
@@ -33,54 +33,112 @@ Datenbank, in wenigen Minuten lokal oder auf einem internen Server lauffähig.
 
 - [Next.js](https://nextjs.org) (App Router, TypeScript, Server Actions) –
   eine Anwendung für Frontend und Backend, kein separates API-Projekt nötig.
-- [Prisma](https://prisma.io) + **SQLite** – eine Datei als Datenbank, kein
-  externer DB-Server. Passt zur Größenordnung dieses Tools und lässt sich bei
-  Bedarf später auf Postgres migrieren.
+- [Cloudflare Workers](https://workers.cloudflare.com) als Hosting, über den
+  [OpenNext-Adapter](https://opennext.js.org/cloudflare) für Next.js.
+- [Cloudflare D1](https://developers.cloudflare.com/d1/) (SQLite-kompatible
+  Edge-Datenbank) + [Drizzle ORM](https://orm.drizzle.team) für den
+  Datenbankzugriff. **Bewusst nicht Prisma**: Prismas WASM-Query-Compiler
+  lässt sich in der Cloudflare-Workers-Sandbox nicht zur Laufzeit
+  kompilieren ("Wasm code generation disallowed by embedder") – Drizzle baut
+  SQL rein in TypeScript ohne eigene Engine und ist der von Cloudflare
+  empfohlene Weg für D1.
 - [Tailwind CSS v4](https://tailwindcss.com) für das Design.
 - [Recharts](https://recharts.org) für die KPI-Trendcharts.
 - Eigener, leichtgewichtiger CSV-Parser (`src/lib/csv.ts`) für den SAP-Import
   – keine Abhängigkeit mit bekannten Sicherheitslücken (bewusst *gegen*
-  `xlsx`/SheetJS entschieden, siehe unten).
+  `xlsx`/SheetJS entschieden).
 
 Es gibt bewusst **keinen Login**: Das Tool ist für den internen Einsatz
-gedacht (z.B. im Intranet/VPN). Namen bei Check-ins/Uploads werden als
-Freitext erfasst. Für einen späteren Rollout mit Zugriffsschutz bietet sich
-z.B. [NextAuth](https://authjs.dev) oder ein vorgeschalteter Reverse-Proxy
-mit SSO an.
+gedacht (z.B. hinter Cloudflare Access oder im Intranet/VPN). Namen bei
+Check-ins/Uploads werden als Freitext erfasst. Für einen späteren Rollout mit
+Zugriffsschutz bietet sich z.B. [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/)
+oder [NextAuth](https://authjs.dev) an.
 
-## Setup
+## Lokale Entwicklung
 
 Voraussetzung: Node.js ≥ 20.
 
 ```bash
 npm install
-cp .env.example .env   # falls nicht vorhanden: DATABASE_URL="file:./dev.db"
-npm run db:migrate     # legt prisma/dev.db an und wendet das Schema an
-npm run db:seed        # optional: Beispieldaten (3 Jahresziele, 6 Battles, KPIs)
-npm run dev            # http://localhost:3000
+npx wrangler d1 migrations apply strategy-db --local   # Schema in die lokale D1-Simulation
+npm run db:seed                                        # Beispieldaten in database/local.db erzeugen
+npm run db:seed:sql                                     # ...und als SQL nach database/seed.sql exportieren
+npx wrangler d1 execute strategy-db --local --file=database/seed.sql   # ...und in die lokale D1-Simulation einspielen
+npm run dev                                             # http://localhost:3000
 ```
 
-Production-Build und -Start (z.B. auf einer internen VM):
+`npm run dev` (Next.js/Turbopack) läuft direkt gegen eine lokale D1-Simulation
+(Miniflare, verwaltet über `wrangler`), dank `initOpenNextCloudflareForDev()`
+in `next.config.ts` – kein separates `wrangler dev` nötig für die normale
+Entwicklung. Die Simulation liegt unter `.wrangler/state` (gitignored).
 
-```bash
-npm run build
-npm run start
-```
-
-Die SQLite-Datei `prisma/dev.db` ist der komplette Datenbestand – für Backups
-reicht es, diese Datei regelmäßig zu sichern.
+`database/local.db` ist eine separate, reine Autoren-Datenbank für die
+Beispieldaten (bequem mit `npm run db:studio` einsehbar) – sie wird nicht von
+der App selbst gelesen, sondern nur benutzt, um `database/seed.sql` zu
+erzeugen (siehe oben).
 
 ### Nützliche Skripte
 
-| Befehl              | Zweck                                              |
-| -------------------- | --------------------------------------------------- |
-| `npm run dev`         | Entwicklungsserver                                  |
-| `npm run build`       | Production-Build                                    |
-| `npm run start`       | Production-Server (nach `build`)                    |
-| `npm run lint`        | ESLint                                               |
-| `npm run db:migrate`  | Prisma-Migration anwenden (`prisma migrate dev`)     |
-| `npm run db:seed`     | Beispieldaten neu einspielen (löscht vorhandene Daten!) |
-| `npm run db:studio`   | Prisma Studio – Datenbank im Browser ansehen/bearbeiten |
+| Befehl                              | Zweck                                                        |
+| ------------------------------------ | ------------------------------------------------------------- |
+| `npm run dev`                        | Entwicklungsserver (gegen lokale D1-Simulation)                |
+| `npm run build`                      | Next.js Production-Build                                       |
+| `npm run lint`                       | ESLint                                                          |
+| `npm run db:generate`                | Neue Migration aus Schema-Änderungen erzeugen (Drizzle Kit)     |
+| `npm run db:seed`                    | Beispieldaten in `database/local.db` neu erzeugen (löscht vorhandene!) |
+| `npm run db:seed:sql`                | `database/local.db` → `database/seed.sql` exportieren           |
+| `npm run db:studio`                  | Drizzle Studio – `database/local.db` im Browser ansehen         |
+| `npm run preview`                    | Production-Build + lokale Vorschau als echter Cloudflare Worker (`wrangler dev`) |
+| `npm run deploy`                     | Build + Deploy nach Cloudflare Workers                          |
+
+## Deployment auf Cloudflare
+
+Das Repository ist für **Cloudflare Workers Git-Integration** vorbereitet
+(Workers & Pages → mit diesem GitHub-Repo verbinden → Cloudflare baut und
+deployt bei jedem Push automatisch über `wrangler deploy`, siehe
+`wrangler.jsonc`). Für die Datenbank muss einmalig eine echte D1-Instanz
+angelegt werden:
+
+1. **D1-Datenbank anlegen** (einmalig, lokal mit `wrangler login` oder im
+   Cloudflare-Dashboard unter Workers & Pages → D1):
+   ```bash
+   npx wrangler d1 create strategy-db
+   ```
+   Die Ausgabe enthält eine `database_id` – diese in `wrangler.jsonc` bei
+   `d1_databases[0].database_id` eintragen (ersetzt den Platzhalter
+   `REPLACE_WITH_YOUR_D1_DATABASE_ID`) und committen.
+
+2. **Schema auf die echte D1-Datenbank anwenden:**
+   ```bash
+   npm run d1:migrations:apply:remote
+   ```
+
+3. **Optional: Beispieldaten einspielen:**
+   ```bash
+   npm run d1:seed:remote
+   ```
+
+4. **Wichtig – Worker-Name beachten:** Falls Cloudflare beim allerersten
+   Git-Deploy bereits selbständig einen Worker angelegt hat (über die
+   Dashboard-UI, bevor `wrangler.jsonc` im Repo lag), muss `name` in
+   `wrangler.jsonc` exakt zu diesem Namen passen – sonst legt der nächste
+   Deploy einen zweiten, separaten Worker an statt den bestehenden zu
+   aktualisieren.
+
+Danach läuft jeder Push auf den Produktions-Branch automatisch durch
+`npm run build` (Next.js) → `opennextjs-cloudflare build` → `wrangler deploy`.
+
+### Warum kein Prisma?
+
+Der erste Anlauf für dieses Tool nutzte Prisma + eine lokale SQLite-Datei.
+Das funktioniert hervorragend für einen klassischen Node-Host, aber **nicht**
+auf Cloudflare Workers: Workers haben kein persistentes Dateisystem, und
+selbst mit dem Cloudflare-D1-Adapter von Prisma scheitert die Sache am
+WASM-Query-Compiler, den Prisma zur Laufzeit dynamisch kompiliert –
+Cloudflare Workers verbieten das aus Sicherheitsgründen generell
+("Wasm code generation disallowed by embedder"). Drizzle ORM kommt ohne
+eigene Kompilier-Engine aus (reines TypeScript, das SQL baut) und ist daher
+der von Cloudflare selbst empfohlene Weg für D1.
 
 ## SAP-Finanzdaten-Upload
 
@@ -99,7 +157,7 @@ Unter **Finanzen → SAP-Export hochladen**:
 Beim Import wird je **KPI-Name + Periode** aggregiert (mehrere Zeilen, z.B.
 je Kostenstelle, werden aufsummiert) und als KPI-Wert übernommen. Existiert
 noch keine KPI mit diesem Namen, wird sie automatisch angelegt (Kategorie
-„Finanzen“). Der komplette Roh-Upload bleibt als Audit-Trail unter
+„Finanzen"). Der komplette Roh-Upload bleibt als Audit-Trail unter
 **Finanzen → [Datei]** einsehbar.
 
 Es gibt bewusst **keine Echtzeit-Schnittstelle zu SAP** – das ist für die
@@ -129,19 +187,27 @@ FinancialUpload 1---n FinancialLine (Rohdaten je SAP-Upload)
                         └─ aggregiert nach → KpiValue
 ```
 
-Ampel-Status und Fortschritt werden nicht gespeichert, sondern aus den Daten
-abgeleitet (`src/lib/domain.ts`): Fortschritt eines Key Results = Anteil des
-Wegs von Start- zu Zielwert; Battle-Status = manuelles Override, sonst
-letztes Check-in, sonst aus dem Key-Result-Fortschritt berechnet.
+Definiert in `src/db/schema.ts` (Tabellen) und `src/db/relations.ts`
+(Beziehungen für Drizzles Query-API). Ampel-Status und Fortschritt werden
+nicht gespeichert, sondern aus den Daten abgeleitet (`src/lib/domain.ts`):
+Fortschritt eines Key Results = Anteil des Wegs von Start- zu Zielwert;
+Battle-Status = manuelles Override, sonst letztes Check-in, sonst aus dem
+Key-Result-Fortschritt berechnet.
+
+Schema-Änderungen: `src/db/schema.ts` anpassen → `npm run db:generate`
+(erzeugt eine neue Datei in `migrations/`) → lokal testen
+(`npx wrangler d1 migrations apply strategy-db --local`) → nach Merge auf die
+echte D1-Datenbank anwenden (`npm run d1:migrations:apply:remote`).
 
 ## Bekannte Grenzen / mögliche nächste Schritte
 
 - Kein Login – für den produktiven Einsatz außerhalb eines geschützten
-  Netzwerks sollte eine Authentifizierung ergänzt werden.
-- SQLite ist für Teamgrößen bis in den mittleren Bereich gedacht; bei sehr
-  vielen gleichzeitigen Schreibzugriffen ist ein Wechsel auf Postgres über
-  Prisma unkompliziert möglich (nur `datasource`-Provider und `DATABASE_URL`
-  ändern).
+  Netzwerks sollte z.B. Cloudflare Access vorgeschaltet werden.
+- D1 unterstützt keine mehrschrittigen interaktiven Transaktionen; Schreib-
+  Workflows mit mehreren Schritten (Check-in speichern, SAP-Import) laufen
+  daher bewusst sequenziell statt in einer Transaktion. Für den
+  Anwendungsfall (geringe Nebenläufigkeit, ein Nutzer pro Aktion) ist ein
+  Abbruch mitten in der Sequenz ein seltenes, akzeptables Restrisiko.
 - Der CSV-Importer deckt das gängige "eine Zeile = ein Wert"-Format ab;
   mehrzeilige SAP-Pivot-Exporte müssten vorher in dieses Format gebracht
   werden (z.B. per Excel-Power-Query).
