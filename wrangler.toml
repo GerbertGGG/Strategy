@@ -1,0 +1,9 @@
+name = "strategy-execution-tool"
+main = "src/index.ts" # Passe diesen Pfad an, je nachdem wo dein Haupteinstiegspunkt liegt
+compatibility_date = "2026-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB" # So greifst du im Code auf die Datenbank zu (z.B. env.DB)
+database_name = "strategy-db" # Setze hier den Namen deiner D1-Datenbank ein
+database_id = "b021bece-02f8-4b27-95de-e16c713156a2" # Die lange ID (UUID) aus Cloudflare
