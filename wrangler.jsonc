@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "strategy-execution-tool",
+  "compatibility_date": "2026-03-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "strategy-db",
+      "database_id": "b021bece-02f8-4b27-95de-e16c713156a2"
+    }
+  ]
+}
