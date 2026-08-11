@@ -1,8 +1,10 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/db";
+import { kpiValues, kpis } from "@/db/schema";
 
 function emptyToNull(value: FormDataEntryValue | null): string | null {
   const str = String(value ?? "").trim();
@@ -26,16 +28,18 @@ export async function createKpi(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   if (!name) throw new Error("Name ist ein Pflichtfeld.");
 
-  const kpi = await prisma.kpi.create({
-    data: {
+  const db = await getDb();
+  const [kpi] = await db
+    .insert(kpis)
+    .values({
       name,
       category: String(formData.get("category") ?? "Finanzen"),
       unit: emptyToNull(formData.get("unit")),
       direction: String(formData.get("direction") ?? "increase"),
       target: numberOrNull(formData.get("target")),
       isHeadline: formData.get("isHeadline") === "on",
-    },
-  });
+    })
+    .returning();
 
   revalidateKpis(kpi.id);
   redirect(`/kpis/${kpi.id}`);
@@ -45,24 +49,26 @@ export async function updateKpi(kpiId: string, formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   if (!name) throw new Error("Name ist ein Pflichtfeld.");
 
-  await prisma.kpi.update({
-    where: { id: kpiId },
-    data: {
+  const db = await getDb();
+  await db
+    .update(kpis)
+    .set({
       name,
       category: String(formData.get("category") ?? "Finanzen"),
       unit: emptyToNull(formData.get("unit")),
       direction: String(formData.get("direction") ?? "increase"),
       target: numberOrNull(formData.get("target")),
       isHeadline: formData.get("isHeadline") === "on",
-    },
-  });
+    })
+    .where(eq(kpis.id, kpiId));
 
   revalidateKpis(kpiId);
   redirect(`/kpis/${kpiId}`);
 }
 
 export async function deleteKpi(kpiId: string) {
-  await prisma.kpi.delete({ where: { id: kpiId } });
+  const db = await getDb();
+  await db.delete(kpis).where(eq(kpis.id, kpiId));
   revalidateKpis();
   redirect("/kpis");
 }
@@ -71,29 +77,25 @@ export async function upsertKpiValue(kpiId: string, formData: FormData) {
   const period = String(formData.get("period") ?? "").trim();
   if (!/^\d{4}-\d{2}$/.test(period)) throw new Error("Ungültige Periode.");
 
-  await prisma.kpiValue.upsert({
-    where: { kpiId_period: { kpiId, period } },
-    create: {
-      kpiId,
-      period,
-      actual: numberOrNull(formData.get("actual")),
-      plan: numberOrNull(formData.get("plan")),
-      forecast: numberOrNull(formData.get("forecast")),
-      source: "MANUAL",
-    },
-    update: {
-      actual: numberOrNull(formData.get("actual")),
-      plan: numberOrNull(formData.get("plan")),
-      forecast: numberOrNull(formData.get("forecast")),
-      source: "MANUAL",
-      uploadId: null,
-    },
-  });
+  const values = {
+    actual: numberOrNull(formData.get("actual")),
+    plan: numberOrNull(formData.get("plan")),
+    forecast: numberOrNull(formData.get("forecast")),
+    source: "MANUAL",
+    uploadId: null,
+  };
+
+  const db = await getDb();
+  await db
+    .insert(kpiValues)
+    .values({ kpiId, period, ...values })
+    .onConflictDoUpdate({ target: [kpiValues.kpiId, kpiValues.period], set: values });
 
   revalidateKpis(kpiId);
 }
 
 export async function deleteKpiValue(kpiId: string, valueId: string) {
-  await prisma.kpiValue.delete({ where: { id: valueId } });
+  const db = await getDb();
+  await db.delete(kpiValues).where(eq(kpiValues.id, valueId));
   revalidateKpis(kpiId);
 }

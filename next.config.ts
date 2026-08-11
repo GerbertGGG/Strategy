@@ -11,3 +11,8 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+
+// Stellt sicher, dass `getCloudflareContext()` (u.a. für die D1-Datenbank,
+// siehe src/lib/prisma.ts) auch unter `next dev` funktioniert – über eine
+// lokale Miniflare-Simulation von Cloudflare-Bindings.
+import("@opennextjs/cloudflare").then((m) => m.initOpenNextCloudflareForDev());

@@ -1,8 +1,10 @@
 "use server";
 
+import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/db";
+import { financialLines, financialUploads, kpiValues, kpis } from "@/db/schema";
 import { parseCsv, parseLocaleNumber, parsePeriod, guessColumn } from "@/lib/csv";
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8 MB – reicht für monatliche SAP-Exporte
@@ -111,72 +113,82 @@ export async function confirmImport(_prevState: ImportState, formData: FormData)
     };
   }
 
-  const upload = await prisma.$transaction(async (tx) => {
-    const created = await tx.financialUpload.create({
-      data: {
-        filename,
-        uploadedBy,
-        rowCount: lines.length,
-        mapping: JSON.stringify({ kpiNameCol, periodCol, actualCol, planCol, unitCol, skipped }),
-      },
-    });
+  // Hinweis: Cloudflare D1 unterstützt keine mehrschrittigen interaktiven
+  // Transaktionen – die Schritte laufen bewusst sequenziell. Bei einem
+  // Abbruch mitten im Import bliebe der Upload-Datensatz stehen, ohne
+  // vollständige Zeilen/KPI-Werte – für den Anwendungsfall (manueller
+  // Monats-Upload durch eine Person) ein akzeptables Restrisiko.
+  const db = await getDb();
+  const [upload] = await db
+    .insert(financialUploads)
+    .values({
+      filename,
+      uploadedBy,
+      rowCount: lines.length,
+      mapping: JSON.stringify({ kpiNameCol, periodCol, actualCol, planCol, unitCol, skipped }),
+    })
+    .returning();
 
-    await tx.financialLine.createMany({
-      data: lines.map((l) => ({
-        uploadId: created.id,
-        kpiName: l.kpiName,
-        period: l.period,
-        actual: l.actual,
-        plan: l.plan,
-        unit: l.unit,
-        raw: JSON.stringify(l.raw),
-      })),
-    });
+  await db.insert(financialLines).values(
+    lines.map((l) => ({
+      uploadId: upload.id,
+      kpiName: l.kpiName,
+      period: l.period,
+      actual: l.actual,
+      plan: l.plan,
+      unit: l.unit,
+      raw: JSON.stringify(l.raw),
+    }))
+  );
 
-    // Auf KPI-Ebene aggregieren (mehrere Zeilen je KPI+Periode, z.B. je Kostenstelle, werden summiert)
-    const aggregated = new Map<string, { kpiName: string; period: string; actual: number; plan: number; unit: string | null }>();
-    for (const l of lines) {
-      const key = `${l.kpiName}__${l.period}`;
-      const entry = aggregated.get(key) ?? { kpiName: l.kpiName, period: l.period, actual: 0, plan: 0, unit: l.unit };
-      entry.actual += l.actual ?? 0;
-      entry.plan += l.plan ?? 0;
-      entry.unit = entry.unit ?? l.unit;
-      aggregated.set(key, entry);
-    }
+  // Auf KPI-Ebene aggregieren (mehrere Zeilen je KPI+Periode, z.B. je Kostenstelle, werden summiert)
+  const aggregated = new Map<string, { kpiName: string; period: string; actual: number; plan: number; unit: string | null }>();
+  for (const l of lines) {
+    const key = `${l.kpiName}__${l.period}`;
+    const entry = aggregated.get(key) ?? { kpiName: l.kpiName, period: l.period, actual: 0, plan: 0, unit: l.unit };
+    entry.actual += l.actual ?? 0;
+    entry.plan += l.plan ?? 0;
+    entry.unit = entry.unit ?? l.unit;
+    aggregated.set(key, entry);
+  }
 
-    for (const entry of aggregated.values()) {
-      const kpi = await tx.kpi.upsert({
-        where: { name: entry.kpiName },
-        create: {
-          name: entry.kpiName,
-          category: "Finanzen",
-          unit: entry.unit,
-          source: "SAP_UPLOAD",
-        },
-        update: entry.unit ? { unit: entry.unit } : {},
-      });
+  for (const entry of aggregated.values()) {
+    const [kpi] = await db
+      .insert(kpis)
+      .values({
+        name: entry.kpiName,
+        category: "Finanzen",
+        unit: entry.unit,
+        source: "SAP_UPLOAD",
+      })
+      .onConflictDoUpdate({
+        target: kpis.name,
+        // Nur die Einheit auffrischen, sonst den bestehenden Datensatz unangetastet lassen
+        // (z.B. eine manuell gesetzte Kategorie oder isHeadline-Markierung nicht überschreiben).
+        set: { unit: entry.unit ?? sql`${kpis.unit}` },
+      })
+      .returning();
 
-      await tx.kpiValue.upsert({
-        where: { kpiId_period: { kpiId: kpi.id, period: entry.period } },
-        create: {
-          kpiId: kpi.id,
-          period: entry.period,
+    await db
+      .insert(kpiValues)
+      .values({
+        kpiId: kpi.id,
+        period: entry.period,
+        actual: entry.actual,
+        plan: entry.plan || null,
+        source: "SAP_UPLOAD",
+        uploadId: upload.id,
+      })
+      .onConflictDoUpdate({
+        target: [kpiValues.kpiId, kpiValues.period],
+        set: {
           actual: entry.actual,
           plan: entry.plan || null,
           source: "SAP_UPLOAD",
-          uploadId: created.id,
-        },
-        update: {
-          actual: entry.actual,
-          plan: entry.plan || null,
-          source: "SAP_UPLOAD",
-          uploadId: created.id,
+          uploadId: upload.id,
         },
       });
-    }
-
-    return created;
-  });
+  }
 
   revalidatePath("/dashboard");
   revalidatePath("/kpis");
@@ -185,7 +197,8 @@ export async function confirmImport(_prevState: ImportState, formData: FormData)
 }
 
 export async function deleteUpload(uploadId: string) {
-  await prisma.financialUpload.delete({ where: { id: uploadId } });
+  const db = await getDb();
+  await db.delete(financialUploads).where(eq(financialUploads.id, uploadId));
   revalidatePath("/finance");
   revalidatePath("/kpis");
   revalidatePath("/dashboard");

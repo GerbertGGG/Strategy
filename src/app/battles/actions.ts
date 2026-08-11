@@ -1,8 +1,10 @@
 "use server";
 
+import { and, count, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { getDb } from "@/db";
+import { battles, checkIns, keyResultCheckIns, keyResults, milestones } from "@/db/schema";
 
 function emptyToNull(value: FormDataEntryValue | null): string | null {
   const str = String(value ?? "").trim();
@@ -34,16 +36,18 @@ export async function createBattle(formData: FormData) {
   if (!title) throw new Error("Titel ist ein Pflichtfeld.");
   const goalId = emptyToNull(formData.get("goalId"));
 
-  const battle = await prisma.battle.create({
-    data: {
+  const db = await getDb();
+  const [battle] = await db
+    .insert(battles)
+    .values({
       title,
       goalId,
       description: emptyToNull(formData.get("description")),
       owner: emptyToNull(formData.get("owner")),
       timeframe: emptyToNull(formData.get("timeframe")),
       statusOverride: statusOverrideFromForm(formData),
-    },
-  });
+    })
+    .returning();
 
   revalidateBattle(battle.id, goalId);
   redirect(`/battles/${battle.id}`);
@@ -54,24 +58,26 @@ export async function updateBattle(battleId: string, formData: FormData) {
   if (!title) throw new Error("Titel ist ein Pflichtfeld.");
   const goalId = emptyToNull(formData.get("goalId"));
 
-  await prisma.battle.update({
-    where: { id: battleId },
-    data: {
+  const db = await getDb();
+  await db
+    .update(battles)
+    .set({
       title,
       goalId,
       description: emptyToNull(formData.get("description")),
       owner: emptyToNull(formData.get("owner")),
       timeframe: emptyToNull(formData.get("timeframe")),
       statusOverride: statusOverrideFromForm(formData),
-    },
-  });
+    })
+    .where(eq(battles.id, battleId));
 
   revalidateBattle(battleId, goalId);
   redirect(`/battles/${battleId}`);
 }
 
 export async function deleteBattle(battleId: string) {
-  await prisma.battle.delete({ where: { id: battleId } });
+  const db = await getDb();
+  await db.delete(battles).where(eq(battles.id, battleId));
   revalidateBattle(battleId);
   redirect("/battles");
 }
@@ -87,26 +93,30 @@ export async function addKeyResult(battleId: string, formData: FormData) {
   const targetValue = Number(formData.get("targetValue") ?? 0);
   const currentValue = Number(formData.get("currentValue") ?? startValue);
   const direction = String(formData.get("direction") ?? "increase");
-  const count = await prisma.keyResult.count({ where: { battleId } });
 
-  await prisma.keyResult.create({
-    data: {
-      battleId,
-      title,
-      unit: emptyToNull(formData.get("unit")),
-      startValue,
-      targetValue,
-      currentValue,
-      direction,
-      order: count,
-    },
+  const db = await getDb();
+  const [{ value: existingCount }] = await db
+    .select({ value: count() })
+    .from(keyResults)
+    .where(eq(keyResults.battleId, battleId));
+
+  await db.insert(keyResults).values({
+    battleId,
+    title,
+    unit: emptyToNull(formData.get("unit")),
+    startValue,
+    targetValue,
+    currentValue,
+    direction,
+    order: existingCount,
   });
 
   revalidateBattle(battleId);
 }
 
 export async function deleteKeyResult(battleId: string, keyResultId: string) {
-  await prisma.keyResult.delete({ where: { id: keyResultId } });
+  const db = await getDb();
+  await db.delete(keyResults).where(eq(keyResults.id, keyResultId));
   revalidateBattle(battleId);
 }
 
@@ -118,17 +128,20 @@ export async function addMilestone(battleId: string, formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   const dueDateRaw = String(formData.get("dueDate") ?? "");
   if (!title || !dueDateRaw) throw new Error("Titel und Fälligkeitsdatum sind Pflichtfelder.");
-  const count = await prisma.milestone.count({ where: { battleId } });
 
-  await prisma.milestone.create({
-    data: {
-      battleId,
-      title,
-      dueDate: new Date(dueDateRaw),
-      status: String(formData.get("status") ?? "PLANNED"),
-      owner: emptyToNull(formData.get("owner")),
-      order: count,
-    },
+  const db = await getDb();
+  const [{ value: existingCount }] = await db
+    .select({ value: count() })
+    .from(milestones)
+    .where(eq(milestones.battleId, battleId));
+
+  await db.insert(milestones).values({
+    battleId,
+    title,
+    dueDate: new Date(dueDateRaw),
+    status: String(formData.get("status") ?? "PLANNED"),
+    owner: emptyToNull(formData.get("owner")),
+    order: existingCount,
   });
 
   revalidateBattle(battleId);
@@ -137,19 +150,21 @@ export async function addMilestone(battleId: string, formData: FormData) {
 
 export async function updateMilestoneStatus(battleId: string, milestoneId: string, formData: FormData) {
   const status = String(formData.get("status") ?? "PLANNED");
-  await prisma.milestone.update({
-    where: { id: milestoneId },
-    data: {
+  const db = await getDb();
+  await db
+    .update(milestones)
+    .set({
       status,
       completedAt: status === "DONE" ? new Date() : null,
-    },
-  });
+    })
+    .where(eq(milestones.id, milestoneId));
   revalidateBattle(battleId);
   revalidatePath("/milestones");
 }
 
 export async function deleteMilestone(battleId: string, milestoneId: string) {
-  await prisma.milestone.delete({ where: { id: milestoneId } });
+  const db = await getDb();
+  await db.delete(milestones).where(eq(milestones.id, milestoneId));
   revalidateBattle(battleId);
   revalidatePath("/milestones");
 }
@@ -163,9 +178,10 @@ export async function submitCheckIn(battleId: string, formData: FormData) {
   const rag = String(formData.get("rag") ?? "YELLOW");
   if (!/^\d{4}-\d{2}$/.test(period)) throw new Error("Ungültige Periode.");
 
-  const keyResults = await prisma.keyResult.findMany({ where: { battleId } });
+  const db = await getDb();
+  const battleKeyResults = await db.select().from(keyResults).where(eq(keyResults.battleId, battleId));
 
-  const krValues = keyResults.map((kr) => ({
+  const krValues = battleKeyResults.map((kr) => ({
     keyResultId: kr.id,
     value: Number(formData.get(`kr_${kr.id}`) ?? kr.currentValue),
   }));
@@ -178,29 +194,34 @@ export async function submitCheckIn(battleId: string, formData: FormData) {
     author: emptyToNull(formData.get("author")),
   };
 
-  const existing = await prisma.checkIn.findUnique({
-    where: { battleId_period: { battleId, period } },
-  });
+  const [existing] = await db
+    .select()
+    .from(checkIns)
+    .where(and(eq(checkIns.battleId, battleId), eq(checkIns.period, period)))
+    .limit(1);
 
-  await prisma.$transaction(async (tx) => {
-    let checkInId: string;
-    if (existing) {
-      checkInId = existing.id;
-      await tx.checkIn.update({ where: { id: existing.id }, data });
-      await tx.keyResultCheckIn.deleteMany({ where: { checkInId: existing.id } });
-    } else {
-      const created = await tx.checkIn.create({ data: { ...data, battleId, period } });
-      checkInId = created.id;
-    }
-    if (krValues.length > 0) {
-      await tx.keyResultCheckIn.createMany({
-        data: krValues.map((v) => ({ ...v, checkInId })),
-      });
-    }
-    for (const v of krValues) {
-      await tx.keyResult.update({ where: { id: v.keyResultId }, data: { currentValue: v.value } });
-    }
-  });
+  // Hinweis: D1 unterstützt keine mehrschrittigen interaktiven Transaktionen
+  // wie ein klassischer Server – die Schritte laufen bewusst sequenziell. Für
+  // den Anwendungsfall hier (einzelne monatliche Eingabe, geringe
+  // Nebenläufigkeit) ist das unkritisch.
+  let checkInId: string;
+  if (existing) {
+    checkInId = existing.id;
+    await db.update(checkIns).set(data).where(eq(checkIns.id, existing.id));
+    await db.delete(keyResultCheckIns).where(eq(keyResultCheckIns.checkInId, existing.id));
+  } else {
+    const [created] = await db
+      .insert(checkIns)
+      .values({ ...data, battleId, period })
+      .returning();
+    checkInId = created.id;
+  }
+  if (krValues.length > 0) {
+    await db.insert(keyResultCheckIns).values(krValues.map((v) => ({ ...v, checkInId })));
+  }
+  for (const v of krValues) {
+    await db.update(keyResults).set({ currentValue: v.value }).where(eq(keyResults.id, v.keyResultId));
+  }
 
   revalidateBattle(battleId);
   redirect(`/battles/${battleId}`);
