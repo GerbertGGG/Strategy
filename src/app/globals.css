@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+/* Design-Tokens – abgeleitet aus der validierten Referenzpalette
+   (Statusfarben fix, Kategorialfarbe "blue" als Akzent). Light-Werte auf
+   :root, Dark-Werte gespiegelt für prefers-color-scheme UND einen späteren
+   manuellen Theme-Toggle. */
+:root {
+  --surface: #fcfcfb;
+  --surface-page: #f9f9f7;
+  --surface-raised: #ffffff;
+  --ink-primary: #0b0b0b;
+  --ink-secondary: #52514e;
+  --ink-muted: #898781;
+  --border-hairline: #e1e0d9;
+  --border-strong: #c3c2b7;
+
+  --accent: #2a78d6;
+  --accent-soft: #eaf1fb;
+
+  --status-good: #0ca30c;
+  --status-good-soft: #e6f6e6;
+  --status-warning: #b8790c;
+  --status-warning-soft: #fdf2df;
+  --status-critical: #d03b3b;
+  --status-critical-soft: #fbe9e9;
+  --status-neutral: #6b6a66;
+  --status-neutral-soft: #eeede9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --surface-page: #0d0d0d;
+    --surface-raised: #222221;
+    --ink-primary: #ffffff;
+    --ink-secondary: #c3c2b7;
+    --ink-muted: #898781;
+    --border-hairline: #2c2c2a;
+    --border-strong: #383835;
+
+    --accent: #3987e5;
+    --accent-soft: #16283f;
+
+    --status-good: #0ca30c;
+    --status-good-soft: #103410;
+    --status-warning: #e2a72e;
+    --status-warning-soft: #3a2c0d;
+    --status-critical: #e66767;
+    --status-critical-soft: #3a1616;
+    --status-neutral: #9c9a94;
+    --status-neutral-soft: #2a2a28;
+  }
+}
+
+:root[data-theme="dark"] {
+  --surface: #1a1a19;
+  --surface-page: #0d0d0d;
+  --surface-raised: #222221;
+  --ink-primary: #ffffff;
+  --ink-secondary: #c3c2b7;
+  --ink-muted: #898781;
+  --border-hairline: #2c2c2a;
+  --border-strong: #383835;
+
+  --accent: #3987e5;
+  --accent-soft: #16283f;
+
+  --status-good: #0ca30c;
+  --status-good-soft: #103410;
+  --status-warning: #e2a72e;
+  --status-warning-soft: #3a2c0d;
+  --status-critical: #e66767;
+  --status-critical-soft: #3a1616;
+  --status-neutral: #9c9a94;
+  --status-neutral-soft: #2a2a28;
+}
+
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-page: var(--surface-page);
+  --color-surface-raised: var(--surface-raised);
+  --color-ink-primary: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-border-hairline: var(--border-hairline);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-status-good: var(--status-good);
+  --color-status-good-soft: var(--status-good-soft);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-soft: var(--status-warning-soft);
+  --color-status-critical: var(--status-critical);
+  --color-status-critical-soft: var(--status-critical-soft);
+  --color-status-neutral: var(--status-neutral);
+  --color-status-neutral-soft: var(--status-neutral-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--surface-page);
+  color: var(--ink-primary);
+}
+
+* {
+  border-color: var(--border-hairline);
+}
+
+@layer components {
+  .input {
+    @apply w-full rounded-lg border border-border-hairline bg-surface-raised px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:opacity-90 disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center rounded-lg border border-border-hairline bg-surface px-4 py-2 text-sm font-medium text-ink-primary transition-colors hover:bg-status-neutral-soft;
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center rounded-lg border border-status-critical/30 bg-status-critical-soft px-4 py-2 text-sm font-medium text-status-critical transition-colors hover:bg-status-critical/10;
+  }
+}
