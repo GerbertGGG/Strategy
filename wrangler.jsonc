@@ -30,15 +30,12 @@
 	},
 	"d1_databases": [
 		{
-			// Name, unter der die DB im Code als `env.DB` erreichbar ist (siehe src/lib/prisma.ts).
+			// Name, unter der die DB im Code als `env.DB` erreichbar ist (siehe src/db/index.ts).
 			"binding": "DB",
-			// Frei wählbarer Anzeigename in Cloudflare, z.B. beim Anlegen mit
-			// `npx wrangler d1 create strategy-db` vergeben.
+			// Frei wählbarer Anzeigename in Cloudflare, angelegt mit
+			// `npx wrangler d1 create strategy-db`.
 			"database_name": "strategy-db",
-			// TODO: durch die echte database_id ersetzen (Ausgabe von `wrangler d1 create`,
-			// oder im Cloudflare-Dashboard unter Workers & Pages -> D1 -> strategy-db).
-			// Ohne eine echte ID schlägt der Build/Deploy fehl.
-			"database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+			"database_id": "b021bece-02f8-4b27-95de-e16c713156a2",
 			"migrations_dir": "migrations"
 		}
 	]
