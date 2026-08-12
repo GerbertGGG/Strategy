@@ -9,6 +9,7 @@
 // (database/seed.sql) erzeugt, das per `wrangler d1 execute` in die
 // D1-Simulation bzw. die echte D1-Datenbank eingespielt werden kann.
 import Database from "better-sqlite3";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import * as schema from "../src/db/schema";
@@ -124,7 +125,7 @@ async function main() {
       description:
         "Ausbau der Marktanteile in bestehenden und neuen Segmenten, um bis 2028 die Nr. 1 in den Kernmärkten zu sein.",
       horizonYear: 2028,
-      owner: "Vorstand Vertrieb",
+      owner: "Dr. Julia Hoffmann (Vorstand Vertrieb)",
       order: 1,
     })
     .returning();
@@ -135,7 +136,7 @@ async function main() {
       description:
         "End-to-End Digitalisierung von Kernprozessen und Aufbau einer modernen Dateninfrastruktur als Basis für Skalierung.",
       horizonYear: 2028,
-      owner: "CIO",
+      owner: "Markus Weller (CIO)",
       order: 2,
     })
     .returning();
@@ -146,7 +147,7 @@ async function main() {
       description:
         "Strukturelle Verbesserung von Kostenposition und Working Capital zur Finanzierung des Wachstums aus eigener Kraft.",
       horizonYear: 2028,
-      owner: "CFO",
+      owner: "Sophie Lindner (CFO)",
       order: 3,
     })
     .returning();
@@ -157,7 +158,7 @@ async function main() {
     goalId: goalMarkt.id,
     title: "Neue Kundensegmente im Mittelstand erschließen",
     description: "Aufbau eines eigenen Vertriebsmotors für mittelständische Kunden.",
-    owner: "Head of Sales DACH",
+    owner: "Tobias Reinhardt (Head of Sales DACH)",
     timeframe: "2026",
     order: 1,
     keyResults: [
@@ -165,9 +166,9 @@ async function main() {
       { title: "Anzahl gewonnener Neukunden", unit: "Kunden", startValue: 0, targetValue: 40, currentValue: 22, direction: "increase" },
     ],
     milestones: [
-      { title: "Vertriebsteam Mittelstand aufgebaut", dueDate: "2026-03-31", completedAt: "2026-03-22", status: "DONE", owner: "Head of Sales DACH" },
-      { title: "Go-to-Market Kampagne gestartet", dueDate: "2026-06-30", completedAt: "2026-06-28", status: "DONE", owner: "Marketing" },
-      { title: "Pilotkunden-Referenzen veröffentlicht", dueDate: "2026-09-30", status: "ON_TRACK", owner: "Marketing" },
+      { title: "Vertriebsteam Mittelstand aufgebaut", dueDate: "2026-03-31", completedAt: "2026-03-22", status: "DONE", owner: "Tobias Reinhardt (Head of Sales DACH)" },
+      { title: "Go-to-Market Kampagne gestartet", dueDate: "2026-06-30", completedAt: "2026-06-28", status: "DONE", owner: "Laura Fink (Marketing)" },
+      { title: "Pilotkunden-Referenzen veröffentlicht", dueDate: "2026-09-30", status: "ON_TRACK", owner: "Laura Fink (Marketing)" },
     ],
   });
 
@@ -175,7 +176,7 @@ async function main() {
     goalId: goalMarkt.id,
     title: "Internationalisierung Kernmarkt Südeuropa",
     description: "Markteintritt in Spanien und Italien über lokale Vertriebspartner.",
-    owner: "VP International Sales",
+    owner: "Elena Rossi (VP International Sales)",
     timeframe: "2026",
     order: 2,
     keyResults: [
@@ -184,7 +185,7 @@ async function main() {
     ],
     milestones: [
       { title: "Marktanalyse abgeschlossen", dueDate: "2026-02-28", completedAt: "2026-02-20", status: "DONE" },
-      { title: "Erste Vertriebspartnerschaften unterschrieben", dueDate: "2026-07-15", status: "DELAYED", owner: "VP International Sales" },
+      { title: "Erste Vertriebspartnerschaften unterschrieben", dueDate: "2026-07-15", status: "DELAYED", owner: "Elena Rossi (VP International Sales)" },
       { title: "Lokales Vertriebsbüro eröffnet", dueDate: "2026-11-30", status: "PLANNED" },
     ],
   });
@@ -193,7 +194,7 @@ async function main() {
     goalId: goalDigital.id,
     title: "SAP S/4HANA Rollout Kernprozesse",
     description: "Ablösung der Altsysteme und Standardisierung der Kernprozesse auf S/4HANA.",
-    owner: "Program Lead ERP",
+    owner: "Daniel Kessler (Program Lead ERP)",
     timeframe: "2026-2027",
     order: 1,
     keyResults: [
@@ -212,7 +213,7 @@ async function main() {
     goalId: goalDigital.id,
     title: "Dateninfrastruktur & BI Modernisierung",
     description: "Aufbau eines zentralen Data Warehouse mit Self-Service BI für alle Fachbereiche.",
-    owner: "Head of Data",
+    owner: "Nina Ostermann (Head of Data)",
     timeframe: "2026",
     order: 2,
     keyResults: [
@@ -221,7 +222,7 @@ async function main() {
     ],
     milestones: [
       { title: "Data Warehouse Migration", dueDate: "2026-04-30", completedAt: "2026-04-29", status: "DONE" },
-      { title: "Self-Service BI Rollout Finance", dueDate: "2026-08-31", status: "AT_RISK", owner: "Head of Data" },
+      { title: "Self-Service BI Rollout Finance", dueDate: "2026-08-31", status: "AT_RISK", owner: "Nina Ostermann (Head of Data)" },
       { title: "Self-Service BI Rollout alle Bereiche", dueDate: "2027-03-31", status: "PLANNED" },
     ],
   });
@@ -230,7 +231,7 @@ async function main() {
     goalId: goalProfit.id,
     title: "Kostenprogramm „Fit for Future“",
     description: "Strukturelle Fixkostensenkung ohne Substanzverlust in Kernfunktionen.",
-    owner: "CFO",
+    owner: "Sophie Lindner (CFO)",
     timeframe: "2026",
     order: 1,
     keyResults: [
@@ -248,7 +249,7 @@ async function main() {
     goalId: goalProfit.id,
     title: "Working Capital Optimierung",
     description: "Reduktion des gebundenen Kapitals durch Forderungs- und Bestandsmanagement.",
-    owner: "Head of Treasury",
+    owner: "Philipp Graf (Head of Treasury)",
     timeframe: "2026",
     order: 2,
     keyResults: [
@@ -354,6 +355,8 @@ async function main() {
 
   const periods = [period(2026, 3), period(2026, 4), period(2026, 5), period(2026, 6), period(2026, 7), period(2026, 8)];
 
+  const kpiByName = new Map<string, typeof schema.kpis.$inferSelect>();
+
   for (const def of kpiDefs) {
     const [kpi] = await db
       .insert(schema.kpis)
@@ -367,6 +370,7 @@ async function main() {
         source: "MANUAL",
       })
       .returning();
+    kpiByName.set(def.name, kpi);
 
     await db.insert(schema.kpiValues).values(
       periods.map((p, i) => ({
@@ -377,6 +381,59 @@ async function main() {
         source: "MANUAL",
       }))
     );
+  }
+
+  console.log("Lege Beispiel-SAP-Upload an (August-Zahlen, je Kostenstelle)...");
+
+  // Bewusst konsistent zu den bereits erfassten KpiValues für 2026-08: die
+  // Kostenstellen-Zeilen summieren sich exakt auf den zuvor gesetzten
+  // Konzernumsatz-Wert, EBIT-Marge bleibt als Kennzahl unsplittet (eine
+  // Quote lässt sich nicht sinnvoll pro Kostenstelle aufsummieren).
+  const augustPeriod = period(2026, 8);
+  const [sapUpload] = await db
+    .insert(schema.financialUploads)
+    .values({
+      filename: "SAP_Export_2026-08.csv",
+      uploadedBy: "Sophie Lindner (CFO)",
+      rowCount: 4,
+      mapping: JSON.stringify({
+        kpiNameCol: 0,
+        periodCol: 1,
+        actualCol: 2,
+        planCol: 3,
+        unitCol: 4,
+        skipped: 0,
+      }),
+    })
+    .returning();
+
+  const sapLines = [
+    { kpiName: "Konzernumsatz", costCenter: "Vertrieb DACH", actual: 61.0, plan: 60.5, unit: "Mio €" },
+    { kpiName: "Konzernumsatz", costCenter: "Vertrieb International", actual: 28.5, plan: 28.0, unit: "Mio €" },
+    { kpiName: "Konzernumsatz", costCenter: "Corporate & Sonstige", actual: 15.5, plan: 16.0, unit: "Mio €" },
+    { kpiName: "EBIT-Marge", costCenter: "Konzern gesamt", actual: 8.8, plan: 8.4, unit: "%" },
+  ];
+
+  await db.insert(schema.financialLines).values(
+    sapLines.map((l) => ({
+      uploadId: sapUpload.id,
+      kpiName: l.kpiName,
+      period: augustPeriod,
+      actual: l.actual,
+      plan: l.plan,
+      unit: l.unit,
+      raw: JSON.stringify([l.kpiName, augustPeriod, String(l.actual).replace(".", ","), String(l.plan).replace(".", ","), l.unit, l.costCenter]),
+    }))
+  );
+
+  // Wie beim echten Import: die betroffenen KPI-Werte des Upload-Monats als
+  // "aus SAP importiert" kennzeichnen und mit dem Upload verknüpfen.
+  for (const kpiName of ["Konzernumsatz", "EBIT-Marge"]) {
+    const kpi = kpiByName.get(kpiName)!;
+    await db
+      .update(schema.kpiValues)
+      .set({ source: "SAP_UPLOAD", uploadId: sapUpload.id })
+      .where(and(eq(schema.kpiValues.kpiId, kpi.id), eq(schema.kpiValues.period, augustPeriod)));
   }
 
   console.log("Seed abgeschlossen.");
